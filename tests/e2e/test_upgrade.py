@@ -66,20 +66,10 @@ class UploadedImageIsNotActive(AssertionError):
     pass
 
 
-ISSUE_116: Final = pytest.mark.xfail(
-    strict=True,
-    raises=UploadedImageIsNotActive,
-    reason="upgrade --slot 0 never marks the upload on an application's SMP server: "
-    "https://github.com/intercreate/smpmgr/issues/116",
-)
-
-
 @pytest.mark.parametrize(
     "firmware, smp_server, upgrade",
     (
-        pytest.param(
-            SWAP, ZephyrApplication(), Upgrade(), id="swap-zephyr_application", marks=ISSUE_116
-        ),
+        pytest.param(SWAP, ZephyrApplication(), Upgrade(), id="swap-zephyr_application"),
         pytest.param(RAM_LOAD, ZephyrApplication(), Upgrade(), id="ram_load-zephyr_application"),
         pytest.param(
             RAM_LOAD, MCUbootSerialRecovery(), Upgrade(), id="ram_load-mcuboot_serial_recovery"
@@ -89,7 +79,6 @@ ISSUE_116: Final = pytest.mark.xfail(
             ZephyrApplication(),
             Upgrade(),
             id="ram_load_with_revert-zephyr_application",
-            marks=ISSUE_116,
         ),
         pytest.param(
             RAM_LOAD_WITH_REVERT,
@@ -108,7 +97,6 @@ ISSUE_116: Final = pytest.mark.xfail(
             ZephyrApplication(),
             Upgrade(),
             id="swap_with_serial_recovery-zephyr_application",
-            marks=ISSUE_116,
         ),
         pytest.param(
             SWAP_WITH_SERIAL_RECOVERY,
@@ -139,7 +127,6 @@ ISSUE_116: Final = pytest.mark.xfail(
             ZephyrApplication(),
             Upgrade(),
             id="direct_xip_with_revert-zephyr_application",
-            marks=ISSUE_116,
         ),
         pytest.param(
             DIRECT_XIP_WITH_REVERT,
