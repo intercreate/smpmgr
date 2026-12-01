@@ -9,5 +9,6 @@ PYTHON_VENV=.venv
 [ALIASES]
 lint=black --check --diff --color . && isort --check-only --diff . && flake8 . && mypy .
 test=coverage erase && pytest --cov
+e2e=pytest -m e2e
 build=python -m portable.py
 format=black . && isort .

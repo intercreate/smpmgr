@@ -7,6 +7,7 @@ dist
 
 # test images
 *.bin
+!tests/e2e/fixtures/*.bin
 
 # mcumgr-client
 mcumgr-client*

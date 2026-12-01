@@ -32,3 +32,27 @@ jobs:
           shopt -s expand_aliases
           . ./envr.ps1
           test
+
+  e2e:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-arm
+
+      - run: qemu-system-arm --version
+
+      - run: pipx install poetry
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - run: poetry install
+
+      - name: E2E
+        run: |
+          shopt -s expand_aliases
+          . ./envr.ps1
+          e2e -v

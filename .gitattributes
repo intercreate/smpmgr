@@ -1,0 +1,2 @@
+tests/e2e/fixtures/*.hex binary
+tests/e2e/fixtures/*.bin binary

@@ -69,6 +69,8 @@ exclude = ['.venv', 'build', 'dist', ".poetry"]
 
 [tool.pytest.ini_options]
 filterwarnings = ["ignore:The --rsyncdir:DeprecationWarning"]
+markers = ["e2e: drives the smpmgr CLI against SMP servers emulated in QEMU"]
+addopts = "-m 'not e2e'"
 
 [build-system]
 requires = ["poetry-core>=1.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
