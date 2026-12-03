@@ -38,6 +38,7 @@ See [/plugins](/plugins) for more information and examples.
 2. run `poetry install` when pulling in new changes
 3. run `lint` after making changes
 4. run `test` after making changes
+   - run `e2e` to drive the CLI against SMP servers emulated in QEMU (Linux, needs `qemu-system-arm`)
 5. run `build` to build a portable executable bundle at `dist/smpmgr-<git tag>`.  Refer to `portably.py` for details.
 6. add library dependencies with `poetry`:
    ```
