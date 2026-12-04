@@ -9,12 +9,13 @@ from pathlib import Path
 from typing import Final, NamedTuple
 
 import pytest
+from smp.error import MGMT_ERR
 from smp.exceptions import SMPException
 from smp.image_management import ImageState
 from smp.os_management import BootMode
 from smpclient import SMPClient
 from smpclient.exceptions import SMPClientException
-from smpclient.generics import success
+from smpclient.generics import error_v1, success
 from smpclient.mcuboot import IMAGE_TLV, ImageInfo, ImageVersion
 from smpclient.requests.image_management import ImageStatesRead
 from smpclient.requests.os_management import EchoWrite, ResetWrite
@@ -23,7 +24,20 @@ from typing_extensions import assert_never
 
 import smpmgr
 from tests.e2e.images import with_version
-from tests.e2e.qemu import RAM_LOAD, SWAP, Firmware, Server, serve
+from tests.e2e.qemu import (
+    DIRECT_XIP_WITH_REVERT,
+    RAM_LOAD,
+    RAM_LOAD_WITH_REVERT,
+    RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
+    SWAP,
+    SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+    SWAP_WITH_SERIAL_RECOVERY,
+    Firmware,
+    InstalledThroughRecovery,
+    Preloaded,
+    Server,
+    serve,
+)
 
 pytestmark = [
     pytest.mark.e2e,
@@ -43,57 +57,160 @@ class MCUbootSerialRecovery(NamedTuple):
 SMPServer = ZephyrApplication | MCUbootSerialRecovery
 
 
+class Upgrade(NamedTuple):
+    options: tuple[str, ...] = ()
+    image: int = 0
+
+
 class UploadedImageIsNotActive(AssertionError):
     pass
 
 
+ISSUE_116: Final = pytest.mark.xfail(
+    strict=True,
+    raises=UploadedImageIsNotActive,
+    reason="upgrade --slot 0 never marks the upload on an application's SMP server: "
+    "https://github.com/intercreate/smpmgr/issues/116",
+)
+
+
 @pytest.mark.parametrize(
-    "firmware, smp_server",
+    "firmware, smp_server, upgrade",
     (
         pytest.param(
-            SWAP,
-            ZephyrApplication(),
-            id="swap-zephyr_application",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=UploadedImageIsNotActive,
-                reason="upgrade --slot 0 never marks the upload on an application's SMP server: "
-                "https://github.com/intercreate/smpmgr/issues/116",
-            ),
+            SWAP, ZephyrApplication(), Upgrade(), id="swap-zephyr_application", marks=ISSUE_116
         ),
-        pytest.param(RAM_LOAD, ZephyrApplication(), id="ram_load-zephyr_application"),
-        pytest.param(RAM_LOAD, MCUbootSerialRecovery(), id="ram_load-mcuboot_serial_recovery"),
+        pytest.param(RAM_LOAD, ZephyrApplication(), Upgrade(), id="ram_load-zephyr_application"),
+        pytest.param(
+            RAM_LOAD, MCUbootSerialRecovery(), Upgrade(), id="ram_load-mcuboot_serial_recovery"
+        ),
+        pytest.param(
+            RAM_LOAD_WITH_REVERT,
+            ZephyrApplication(),
+            Upgrade(),
+            id="ram_load_with_revert-zephyr_application",
+            marks=ISSUE_116,
+        ),
+        pytest.param(
+            RAM_LOAD_WITH_REVERT,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "2")),
+            id="ram_load_with_revert-mcuboot_serial_recovery-slot_2",
+        ),
+        pytest.param(
+            RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
+            ZephyrApplication(),
+            Upgrade(options=("--slot", "2")),
+            id="ram_load_with_revert_direct_upload-zephyr_application-slot_2",
+        ),
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY,
+            ZephyrApplication(),
+            Upgrade(),
+            id="swap_with_serial_recovery-zephyr_application",
+            marks=ISSUE_116,
+        ),
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY,
+            MCUbootSerialRecovery(),
+            Upgrade(),
+            id="swap_with_serial_recovery-mcuboot_serial_recovery",
+        ),
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "2")),
+            id="swap_with_serial_recovery-mcuboot_serial_recovery-slot_2",
+        ),
+        pytest.param(
+            SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+            ZephyrApplication(),
+            Upgrade(options=("--slot", "1"), image=1),
+            id="swap_2_images_with_serial_recovery-zephyr_application-slot_1",
+        ),
+        pytest.param(
+            SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "4"), image=1),
+            id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-slot_4",
+        ),
+        pytest.param(
+            DIRECT_XIP_WITH_REVERT,
+            ZephyrApplication(),
+            Upgrade(),
+            id="direct_xip_with_revert-zephyr_application",
+            marks=ISSUE_116,
+        ),
+        pytest.param(
+            DIRECT_XIP_WITH_REVERT,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "2")),
+            id="direct_xip_with_revert-mcuboot_serial_recovery-slot_2",
+        ),
     ),
 )
 def test_upgrade_boots_the_uploaded_image(
-    firmware: Firmware, smp_server: SMPServer, tmp_path: Path
+    firmware: Firmware, smp_server: SMPServer, upgrade: Upgrade, tmp_path: Path
 ) -> None:
-    upgrade = tmp_path / "upgrade.signed.bin"
-    upgrade.write_bytes(with_version(firmware.signed_image.read_bytes(), ImageVersion(1, 0, 0, 0)))
+    signed_upgrade = tmp_path / "upgrade.signed.bin"
+    signed_upgrade.write_bytes(
+        with_version(firmware.signed_image.read_bytes(), ImageVersion(1, 0, 0, 0))
+    )
 
     if not runs(
-        after := asyncio.run(upgrade_and_reboot(firmware, smp_server, upgrade, tmp_path)),
-        ImageInfo.load_file(str(upgrade)).get_tlv(IMAGE_TLV.SHA256).value,
+        after := asyncio.run(
+            upgrade_and_reboot(firmware, smp_server, upgrade, signed_upgrade, tmp_path)
+        ),
+        ImageInfo.load_file(str(signed_upgrade)).get_tlv(IMAGE_TLV.SHA256).value,
+        upgrade.image,
     ):
         raise UploadedImageIsNotActive(after)
 
 
 async def upgrade_and_reboot(
-    firmware: Firmware, smp_server: SMPServer, upgrade: Path, workdir: Path
+    firmware: Firmware,
+    smp_server: SMPServer,
+    upgrade: Upgrade,
+    signed_upgrade: Path,
+    workdir: Path,
 ) -> list[ImageState]:
     async with serve(firmware, workdir) as server:
+        await install(firmware, server)
         await server.application_ready()
         assert not runs(
             before := await image_states(server.port),
-            ImageInfo.load_file(str(upgrade)).get_tlv(IMAGE_TLV.SHA256).value,
+            ImageInfo.load_file(str(signed_upgrade)).get_tlv(IMAGE_TLV.SHA256).value,
+            upgrade.image,
         ), before
 
         await answer_with(smp_server, server)
-        result = await smpmgr_cli(server.port, "upgrade", str(upgrade))
+        result = await smpmgr_cli(server.port, "upgrade", *upgrade.options, str(signed_upgrade))
         assert result.returncode == 0, result.output
 
         await server.application_ready()
         return await image_states(server.port)
+
+
+async def install(firmware: Firmware, server: Server) -> None:
+    match firmware.installation:
+        case Preloaded():
+            pass
+        case InstalledThroughRecovery(recovery_images):
+            await server.serial_recovery_ready()
+            async with answering(server.port) as client:
+                for recovery_image in recovery_images:
+                    async for _ in client.upload(
+                        firmware.signed_image.read_bytes(),
+                        recovery_image,
+                        subsequent_timeout_s=SMP_TIMEOUT_S,
+                    ):
+                        pass
+                response = await client.request(ResetWrite())
+            assert success(response) or (
+                error_v1(response) and response.rc == MGMT_ERR.EOK
+            ), response
+        case _:
+            assert_never(firmware.installation)
 
 
 async def answer_with(smp_server: SMPServer, server: Server) -> None:
@@ -116,11 +233,15 @@ async def image_states(port: str) -> list[ImageState]:
     return response.images
 
 
-def runs(images: list[ImageState], image_hash: bytes) -> bool:
-    return any(image.active and image.hash == image_hash for image in images)
+def runs(states: list[ImageState], image_hash: bytes, image: int) -> bool:
+    return any(
+        state.active and state.hash == image_hash and (state.image or 0) == image
+        for state in states
+    )
 
 
 READY_PROBE: Final = "smpmgr-e2e-ready"
+SMP_TIMEOUT_S: Final = 30.0
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +260,9 @@ async def echoed(port: str, attempts: int = 30) -> SMPClient:
         client = SMPClient(SMPSerialTransport(), port)
         try:
             await client.connect()
-            if success(response := await client.request(EchoWrite(d=READY_PROBE), timeout_s=1.0)):
+            if success(
+                response := await client.request(EchoWrite(d=READY_PROBE), timeout_s=1.0)
+            ) or (error_v1(response) and response.rc == MGMT_ERR.ENOTSUP):
                 return client
             logger.info(f"{port} answered echo attempt {attempt} with {response}")
         except (TimeoutError, SMPClientException, SMPException) as e:
@@ -162,7 +285,7 @@ async def smpmgr_cli(port: str, *args: str, timeout_s: float = 600.0) -> CliResu
         "--port",
         port,
         "--timeout",
-        "30",
+        str(SMP_TIMEOUT_S),
         *args,
         cwd=Path(smpmgr.__file__).parents[1],
         stdout=asyncio.subprocess.PIPE,

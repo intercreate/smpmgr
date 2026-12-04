@@ -16,7 +16,17 @@ from smpclient.mcuboot import (
 )
 
 from tests.e2e.images import with_version
-from tests.e2e.qemu import FIXTURES, RAM_LOAD, SWAP, Firmware
+from tests.e2e.qemu import (
+    DIRECT_XIP_WITH_REVERT,
+    FIXTURES,
+    RAM_LOAD,
+    RAM_LOAD_WITH_REVERT,
+    RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
+    SWAP,
+    SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+    SWAP_WITH_SERIAL_RECOVERY,
+    Firmware,
+)
 
 
 @pytest.mark.parametrize(
@@ -27,7 +37,27 @@ def test_vendored_fixture_matches_sha256sums(digest: str, name: str) -> None:
     assert sha256((FIXTURES / name).read_bytes()).hexdigest() == digest
 
 
-@pytest.mark.parametrize("firmware", (SWAP, RAM_LOAD), ids=("swap", "ram_load"))
+@pytest.mark.parametrize(
+    "firmware",
+    (
+        SWAP,
+        RAM_LOAD,
+        RAM_LOAD_WITH_REVERT,
+        RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
+        DIRECT_XIP_WITH_REVERT,
+        SWAP_WITH_SERIAL_RECOVERY,
+        SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+    ),
+    ids=(
+        "swap",
+        "ram_load",
+        "ram_load_with_revert",
+        "ram_load_with_revert_direct_upload",
+        "direct_xip_with_revert",
+        "swap_with_serial_recovery",
+        "swap_2_images_with_serial_recovery",
+    ),
+)
 def test_with_version_rehashes_an_unsigned_image(firmware: Firmware, tmp_path: Path) -> None:
     original = ImageInfo.load_file(str(firmware.signed_image))
     upgrade = tmp_path / "upgrade.signed.bin"
