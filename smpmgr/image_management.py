@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from enum import StrEnum, unique
 from io import BufferedReader
 from pathlib import Path
@@ -18,6 +19,7 @@ from rich.progress import (
     TransferSpeedColumn,
 )
 from smp.exceptions import SMPBadStartDelimiter
+from smp.image_management import ImageState
 from smpclient import SMPClient
 from smpclient.generics import error, success
 from smpclient.mcuboot import IMAGE_TLV, ImageInfo, ImageTLVValue, TLVNotFound
@@ -73,6 +75,15 @@ def _get_tlv_or_none(image_info: ImageInfo, tlv: IMAGE_TLV) -> ImageTLVValue | N
 
 def get_image_hash_tlv(image_info: ImageInfo) -> ImageTLVValue | None:
     return next(filter(None, (_get_tlv_or_none(image_info, tlv) for tlv in IMAGE_HASH_TLVS)), None)
+
+
+def needs_test_mark(images: Sequence[ImageState], image_hash: bytes, slot: int) -> bool:
+    """Mark the upload unless it runs; with no active image or no match, `slot` decides."""
+
+    if any(image.active for image in images) and any(image.hash == image_hash for image in images):
+        return not any(image.active and image.hash == image_hash for image in images)
+
+    return slot != 0
 
 
 app = typer.Typer(name="image", help="The SMP Image Management Group.")
