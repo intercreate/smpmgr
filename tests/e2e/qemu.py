@@ -12,15 +12,42 @@ SERIAL_RECOVERY_READY: Final = b"Enter the serial recovery mode"
 
 _QEMU_CORTEX_M0: Final = FIXTURES / "zephyr_4.4.0_smp_server_0eae053d_qemu_cortex_m0_serial"
 _MPS2_AN385: Final = FIXTURES / "zephyr_f33aa2bc4a43_smp_server_27c54835_mps2_an385_serial_recovery"
+_MPS2_AN385_44465954: Final = (
+    FIXTURES / "zephyr_f33aa2bc4a43_smp_server_44465954_mps2_an385_serial_recovery"
+)
+
+
+class Preloaded(NamedTuple):
+    pass
+
+
+class InstalledThroughRecovery(NamedTuple):
+    recovery_images: tuple[int, ...]
+
+
+Installation = Preloaded | InstalledThroughRecovery
 
 
 class Firmware(NamedTuple):
     board_args: tuple[str, ...]
     signed_image: Path
+    installation: Installation
 
 
 def _loader(file: str, *options: str) -> str:
     return ",".join((f"loader,file={file.replace(',', ',,')}", *options))
+
+
+def _mps2_an385(*loaders: str) -> tuple[str, ...]:
+    return (
+        "-cpu",
+        "cortex-m3",
+        "-machine",
+        "mps2-an385",
+        "-serial",
+        "stdio",
+        *(arg for loader in loaders for arg in ("-device", loader)),
+    )
 
 
 SWAP: Final = Firmware(
@@ -33,22 +60,59 @@ SWAP: Final = Firmware(
         _loader(f"{_QEMU_CORTEX_M0}.merged.hex"),
     ),
     signed_image=Path(f"{_QEMU_CORTEX_M0}.signed.bin"),
+    installation=Preloaded(),
 )
 
 RAM_LOAD: Final = Firmware(
-    board_args=(
-        "-cpu",
-        "cortex-m3",
-        "-machine",
-        "mps2-an385",
-        "-serial",
-        "stdio",
-        "-device",
+    board_args=_mps2_an385(
         _loader(f"{_MPS2_AN385}.hex"),
-        "-device",
         _loader(f"{_MPS2_AN385}.signed.bin", "addr=0x200d0000"),
     ),
     signed_image=Path(f"{_MPS2_AN385}.signed.bin"),
+    installation=Preloaded(),
+)
+
+RAM_LOAD_WITH_REVERT: Final = Firmware(
+    board_args=_mps2_an385(
+        _loader(f"{_MPS2_AN385_44465954}_revert.hex"),
+        _loader(f"{_MPS2_AN385_44465954}_revert.signed.confirmed.bin", "addr=0x20050000"),
+    ),
+    signed_image=Path(f"{_MPS2_AN385_44465954}_revert.signed.bin"),
+    installation=Preloaded(),
+)
+
+RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD: Final = Firmware(
+    board_args=_mps2_an385(
+        _loader(f"{_MPS2_AN385_44465954}_revert_direct_upload.hex"),
+        _loader(
+            f"{_MPS2_AN385_44465954}_revert_direct_upload.signed.confirmed.bin", "addr=0x20050000"
+        ),
+    ),
+    signed_image=Path(f"{_MPS2_AN385_44465954}_revert_direct_upload.signed.bin"),
+    installation=Preloaded(),
+)
+
+DIRECT_XIP_WITH_REVERT: Final = Firmware(
+    board_args=_mps2_an385(
+        _loader(f"{_MPS2_AN385_44465954}_direct_xip_revert.hex"),
+        _loader(
+            f"{_MPS2_AN385_44465954}_direct_xip_revert.signed.confirmed.bin", "addr=0x00510000"
+        ),
+    ),
+    signed_image=Path(f"{_MPS2_AN385_44465954}_direct_xip_revert.slot1.signed.bin"),
+    installation=Preloaded(),
+)
+
+SWAP_WITH_SERIAL_RECOVERY: Final = Firmware(
+    board_args=_mps2_an385(_loader(f"{_MPS2_AN385_44465954}_swap.hex")),
+    signed_image=Path(f"{_MPS2_AN385_44465954}_swap.signed.bin"),
+    installation=InstalledThroughRecovery(recovery_images=(0,)),
+)
+
+SWAP_2_IMAGES_WITH_SERIAL_RECOVERY: Final = Firmware(
+    board_args=_mps2_an385(_loader(f"{_MPS2_AN385_44465954}_swap_2_images.hex")),
+    signed_image=Path(f"{_MPS2_AN385_44465954}_swap_2_images.signed.bin"),
+    installation=InstalledThroughRecovery(recovery_images=(0, 3)),
 )
 
 
