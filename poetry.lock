@@ -2746,14 +2746,14 @@ pydantic = ">=2.6,<3"
 
 [[package]]
 name = "smpclient"
-version = "7.4.0"
+version = "7.5.0"
 description = "Simple Management Protocol (SMP) Client for remotely managing MCU firmware"
 optional = false
 python-versions = "<4,>=3.10"
 groups = ["main"]
 files = [
-    {file = "smpclient-7.4.0-py3-none-any.whl", hash = "sha256:9adb6da31fae4c8ccce0da761203104c6a017dcd3be276603fbb0f0b699321b8"},
-    {file = "smpclient-7.4.0.tar.gz", hash = "sha256:785a4206a1e783d6eebc7c018691aaf2940467d590f95dbb2ba94808250255d2"},
+    {file = "smpclient-7.5.0-py3-none-any.whl", hash = "sha256:3a8b4f3023afb6e93f58e5a9ba04717b6e99cf66d88dba9a3512d0dbbedd5c0f"},
+    {file = "smpclient-7.5.0.tar.gz", hash = "sha256:2c4bd68ffd454be858c556cc293db5cca00af386799132b63928b43d9a43f311"},
 ]
 
 [package.dependencies]
@@ -3469,4 +3469,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11, <4"
-content-hash = "920a7f5733ac26776337df5c1b0ba955917bab48d86e6906a30920f525a182d9"
+content-hash = "a64ac4e068cd0783d8b96277785ec7601799361fe23c9fdf51e80a78b0ea5b14"

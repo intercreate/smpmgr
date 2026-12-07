@@ -287,7 +287,7 @@ def erase(
 
 
 async def upload_with_progress_bar(
-    smpclient: SMPClient, file: typer.FileBinaryRead | BufferedReader, slot: int = 0
+    smpclient: SMPClient, file: typer.FileBinaryRead | BufferedReader, image: int = 0
 ) -> None:
     """Animate a progress bar while uploading the FW image."""
 
@@ -302,11 +302,11 @@ async def upload_with_progress_bar(
         "•",
         TimeRemainingColumn(),
     ) as progress:
-        image = file.read()
+        firmware = file.read()
         file.close()
-        task = progress.add_task("Uploading", total=len(image), filename=file.name, start=True)
+        task = progress.add_task("Uploading", total=len(firmware), filename=file.name, start=True)
         try:
-            async for offset in smpclient.upload(image, slot):
+            async for offset in smpclient.upload(firmware, image=image):
                 progress.update(task, completed=offset)
                 logger.info(f"Upload {offset=}")
         except SMPBadStartDelimiter as e:

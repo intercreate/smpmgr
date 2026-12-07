@@ -331,7 +331,7 @@ async def install(firmware: Firmware, server: Server) -> None:
                 for recovery_image in recovery_images:
                     async for _ in client.upload(
                         firmware.signed_image.read_bytes(),
-                        recovery_image,
+                        image=recovery_image,
                         subsequent_timeout_s=SMP_TIMEOUT_S,
                     ):
                         pass
