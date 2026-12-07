@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import sys
-from enum import Enum, auto
 from importlib.metadata import version as get_version
 from pathlib import Path
 from typing import Final, cast
@@ -40,10 +39,14 @@ from smpmgr.common import (
 )
 from smpmgr.image_management import (
     IMAGE_HASH_TLV_NAMES,
+    Fatal,
     ImageFormat,
     ImageFormatOption,
+    Mark,
+    Tolerated,
+    decide_test_mark,
     get_image_hash_tlv,
-    needs_test_mark,
+    unsupported_mark,
     upload_with_progress_bar,
 )
 from smpmgr.logging import LogLevel, setup_logging
@@ -175,16 +178,6 @@ def options(
     # it must be the case that only one is provided.
 
 
-class Mark(Enum):
-    """Whether `upgrade` marks the upload, and why."""
-
-    NO = auto()
-    INFERRED = auto()
-    """From the image states: a server that can't mark (ENOTSUP) boots the newest version."""
-    REQUESTED = auto()
-    """By --confirm, or by --slot other than 0 as before: any error is fatal."""
-
-
 @app.command()
 def upgrade(
     ctx: typer.Context,
@@ -245,26 +238,24 @@ def upgrade(
     options = cast(Options, ctx.obj)
     smpclient = get_smpclient(options)
 
-    by_slot: Final = Mark.REQUESTED if slot != 0 else Mark.NO
+    by_slot: Final = Mark.BY_SLOT if slot != 0 else Mark.NO
 
     async def decide_mark() -> Mark:
+        if confirm:
+            return Mark.CONFIRM
         match format:
             case ImageFormat.MCUBOOT:
-                if confirm:
-                    return Mark.REQUESTED
                 assert image_hash_tlv is not None
                 r = await smp_request(smpclient, ImageStatesRead(), "Waiting for image states...")
                 if success(r):
-                    if not needs_test_mark(r.images, image_hash_tlv.value, slot):
-                        return Mark.NO
-                    return Mark.REQUESTED if slot != 0 else Mark.INFERRED
+                    return decide_test_mark(r.images, image_hash_tlv.value, slot)
                 elif error(r):
                     logger.info(f"No image states, deciding by --slot: {r}")
                     return by_slot
                 else:
                     assert_never(r)
             case ImageFormat.ANY:
-                return Mark.REQUESTED if confirm else by_slot
+                return by_slot
             case _ as unreachable:
                 assert_never(unreachable)
 
@@ -316,11 +307,17 @@ def upgrade(
             if success(image_states_response):
                 pass
             elif (
-                mark is Mark.INFERRED
-                and error_v1(image_states_response)
+                error_v1(image_states_response)
                 and image_states_response.rc == smperr.MGMT_ERR.ENOTSUP
             ):
-                print("The server doesn't support marking images; MCUboot selects by version.")
+                match unsupported_mark(mark, image_hash, str(image_states_response)):
+                    case Tolerated(message):
+                        print(message)
+                    case Fatal(message):
+                        print(message)
+                        raise typer.Exit(code=1)
+                    case _ as unreachable_outcome:
+                        assert_never(unreachable_outcome)
             elif error(image_states_response):
                 print(image_states_response)
                 raise typer.Exit(code=1)
