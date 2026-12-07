@@ -18,9 +18,11 @@ from rich.progress import (
     TimeRemainingColumn,
     TransferSpeedColumn,
 )
+from smp.error import Err, ErrorV1, ErrorV2
 from smp.exceptions import SMPBadStartDelimiter
 from smp.image_management import ImageState
 from smpclient import SMPClient
+from smpclient.exceptions import SMPUploadError
 from smpclient.generics import error, success
 from smpclient.mcuboot import IMAGE_TLV, ImageInfo, ImageTLVValue, TLVNotFound
 from smpclient.requests.image_management import (
@@ -31,6 +33,7 @@ from smpclient.requests.image_management import (
 )
 
 from smpmgr.common import Options, connect_with_spinner, get_smpclient, smp_request
+from smpmgr.image_option import DeprecatedSlotOption, ImageOption, resolve_image_option
 
 logger = logging.getLogger(__name__)
 
@@ -305,10 +308,20 @@ async def upload_with_progress_bar(
         firmware = file.read()
         file.close()
         task = progress.add_task("Uploading", total=len(firmware), filename=file.name, start=True)
+        offset: int | None = None
         try:
             async for offset in smpclient.upload(firmware, image=image):
                 progress.update(task, completed=offset)
                 logger.info(f"Upload {offset=}")
+        except SMPUploadError as e:
+            progress.stop()
+            logger.error(upload_error_reason(e.args[0] if e.args else e))
+            if offset is None and image != 0:
+                logger.error(
+                    "The server refused the first chunk; one possible cause is that it doesn't "
+                    f"accept --image {image}."
+                )
+            raise typer.Exit(code=1)
         except SMPBadStartDelimiter as e:
             progress.stop()
             logger.info(f"Bad start delimiter: {e}")
@@ -323,10 +336,13 @@ async def upload_with_progress_bar(
 def upload(
     ctx: typer.Context,
     file: Annotated[Path, typer.Argument(help="Path to FW image")],
-    slot: Annotated[int, typer.Option(help="The image slot to upload to")] = 0,
+    image: ImageOption = None,
+    slot: DeprecatedSlotOption = None,
     format: ImageFormatOption = ImageFormat.MCUBOOT,
 ) -> None:
     """Upload a FW image."""
+
+    image_number: Final = resolve_image_option(image, slot)
 
     match format:
         case ImageFormat.MCUBOOT:
@@ -350,6 +366,18 @@ def upload(
     async def f() -> None:
         await connect_with_spinner(smpclient)
         with open(file, "rb") as f:
-            await upload_with_progress_bar(smpclient, f, slot)
+            await upload_with_progress_bar(smpclient, f, image_number)
 
     asyncio.run(f())
+
+
+def upload_error_reason(reason: object) -> str:
+    match reason:
+        case ErrorV1(rc=rc, rsn=None):
+            return f"The server refused the upload: {rc!r}"
+        case ErrorV1(rc=rc, rsn=str() as rsn):
+            return f"The server refused the upload: {rc!r}: {rsn}"
+        case ErrorV2(err=Err(group=group, rc=rc)):
+            return f"The server refused the upload: {rc!r} (group {group!r})"
+        case _:
+            return str(reason)
