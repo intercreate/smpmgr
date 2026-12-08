@@ -41,7 +41,7 @@ def test_deprecated_slot_option_warns_and_maps_to_image(capsys: pytest.CaptureFi
     assert "--slot is deprecated; use --image 2" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", [("image", "upload")])
+@pytest.mark.parametrize("command", [("image", "upload"), ("upgrade",)])
 def test_help_shows_image_and_hides_slot(command: tuple[str, ...]) -> None:
     result = runner.invoke(app, [*command, "--help"])
 
@@ -50,11 +50,12 @@ def test_help_shows_image_and_hides_slot(command: tuple[str, ...]) -> None:
     assert "--slot" not in result.output
 
 
+@pytest.mark.parametrize("command", [("image", "upload"), ("upgrade",)])
 @pytest.mark.parametrize("image", ["0", "1"])
-def test_image_and_slot_together_are_a_usage_error(image: str) -> None:
+def test_image_and_slot_together_are_a_usage_error(command: tuple[str, ...], image: str) -> None:
     """`--image 0` is the default value, but giving it is still giving it."""
 
-    result = runner.invoke(app, ["image", "upload", "missing.bin", "--image", image, "--slot", "2"])
+    result = runner.invoke(app, [*command, "missing.bin", "--image", image, "--slot", "2"])
 
     assert result.exit_code == 2, result.output
     assert "--slot" in result.output

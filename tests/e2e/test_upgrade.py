@@ -88,14 +88,14 @@ class UploadedImageIsNotActive(AssertionError):
         pytest.param(
             RAM_LOAD_WITH_REVERT,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "2")),
-            id="ram_load_with_revert-mcuboot_serial_recovery-slot_2",
+            Upgrade(options=("--image", "2")),
+            id="ram_load_with_revert-mcuboot_serial_recovery-image_2",
         ),
         pytest.param(
             RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
             ZephyrApplication(),
-            Upgrade(options=("--slot", "2")),
-            id="ram_load_with_revert_direct_upload-zephyr_application-slot_2",
+            Upgrade(options=("--image", "2")),
+            id="ram_load_with_revert_direct_upload-zephyr_application-image_2",
         ),
         pytest.param(
             SWAP_WITH_SERIAL_RECOVERY,
@@ -112,64 +112,64 @@ class UploadedImageIsNotActive(AssertionError):
         pytest.param(
             SWAP_WITH_SERIAL_RECOVERY,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "2")),
-            id="swap_with_serial_recovery-mcuboot_serial_recovery-slot_2",
+            Upgrade(options=("--image", "2")),
+            id="swap_with_serial_recovery-mcuboot_serial_recovery-image_2",
         ),
         pytest.param(
             SWAP_WITH_SERIAL_RECOVERY,
             MCUbootSerialRecovery(),
             Upgrade(options=("--slot", "1")),
-            id="swap_with_serial_recovery-mcuboot_serial_recovery-slot_1",
+            id="swap_with_serial_recovery-mcuboot_serial_recovery-deprecated_slot_1",
         ),
         pytest.param(
             SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
             ZephyrApplication(),
-            Upgrade(options=("--slot", "1"), image=1),
-            id="swap_2_images_with_serial_recovery-zephyr_application-slot_1",
+            Upgrade(options=("--image", "1"), image=1),
+            id="swap_2_images_with_serial_recovery-zephyr_application-image_1",
         ),
         pytest.param(
             SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "4"), image=1),
-            id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-slot_4",
+            Upgrade(options=("--image", "4"), image=1),
+            id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-image_4",
         ),
         pytest.param(
             SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "3"), image=1),
-            id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-slot_3",
+            Upgrade(options=("--image", "3"), image=1),
+            id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-image_3",
         ),
         pytest.param(
             SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "1")),
-            id="swap_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_1",
+            Upgrade(options=("--image", "1")),
+            id="swap_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-image_1",
         ),
         pytest.param(
             SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "2")),
-            id="swap_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_2",
+            Upgrade(options=("--image", "2")),
+            id="swap_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-image_2",
         ),
         pytest.param(
             SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "3"), image=1),
-            id="swap_2_images_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_3",
+            Upgrade(options=("--image", "3"), image=1),
+            id="swap_2_images_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-image_3",
         ),
         pytest.param(
             SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "4"), image=1),
-            id="swap_2_images_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_4",
+            Upgrade(options=("--image", "4"), image=1),
+            id="swap_2_images_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-image_4",
         ),
         pytest.param(
             SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "1")),
+            Upgrade(options=("--image", "1")),
             id=(
                 "swap_with_serial_recovery_no_image_state-zephyr_4.5.0"
-                "-mcuboot_serial_recovery-slot_1"
+                "-mcuboot_serial_recovery-image_1"
             ),
         ),
         pytest.param(
@@ -181,8 +181,8 @@ class UploadedImageIsNotActive(AssertionError):
         pytest.param(
             DIRECT_XIP_WITH_REVERT,
             MCUbootSerialRecovery(),
-            Upgrade(options=("--slot", "2")),
-            id="direct_xip_with_revert-mcuboot_serial_recovery-slot_2",
+            Upgrade(options=("--image", "2")),
+            id="direct_xip_with_revert-mcuboot_serial_recovery-image_2",
         ),
     ),
 )
@@ -225,7 +225,7 @@ def test_recovery_without_image_state_refuses_to_reset_into_an_unmarked_secondar
             await install(SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0, server)
             await server.application_ready()
             await answer_with(MCUbootSerialRecovery(), server)
-            refused = await smpmgr_cli(server.port, "upgrade", "--slot", "2", str(signed_upgrade))
+            refused = await smpmgr_cli(server.port, "upgrade", "--image", "2", str(signed_upgrade))
             with pytest.raises(TimeoutError):
                 await server.application_ready(timeout_s=10.0)
             in_recovery = await image_states(server.port)

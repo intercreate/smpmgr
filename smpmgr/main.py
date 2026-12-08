@@ -49,6 +49,7 @@ from smpmgr.image_management import (
     unsupported_mark,
     upload_with_progress_bar,
 )
+from smpmgr.image_option import DeprecatedSlotOption, ImageOption, resolve_image_option
 from smpmgr.logging import LogLevel, setup_logging
 from smpmgr.plugins import get_plugins
 from smpmgr.user import intercreate
@@ -182,7 +183,8 @@ def options(
 def upgrade(
     ctx: typer.Context,
     file: Annotated[Path, typer.Argument(help="Path to FW image")],
-    slot: Annotated[int, typer.Option(help="The image slot to upload to")] = 0,
+    image: ImageOption = None,
+    slot: DeprecatedSlotOption = None,
     confirm: Annotated[
         bool,
         typer.Option(
@@ -209,6 +211,7 @@ def upgrade(
 ) -> None:
     """Upload a FW image, mark it for next boot, and reset the device."""
 
+    image_number: Final = resolve_image_option(image, slot)
     image_hash_tlv: ImageTLVValue | None = None
 
     match format:
@@ -238,7 +241,7 @@ def upgrade(
     options = cast(Options, ctx.obj)
     smpclient = get_smpclient(options)
 
-    by_slot: Final = Mark.BY_SLOT if slot != 0 else Mark.NO
+    by_slot: Final = Mark.BY_SLOT if image_number != 0 else Mark.NO
 
     async def decide_mark() -> Mark:
         if confirm:
@@ -248,9 +251,9 @@ def upgrade(
                 assert image_hash_tlv is not None
                 r = await smp_request(smpclient, ImageStatesRead(), "Waiting for image states...")
                 if success(r):
-                    return decide_test_mark(r.images, image_hash_tlv.value, slot)
+                    return decide_test_mark(r.images, image_hash_tlv.value, image_number)
                 elif error(r):
-                    logger.info(f"No image states, deciding by --slot: {r}")
+                    logger.info(f"No image states, deciding by --image: {r}")
                     return by_slot
                 else:
                     assert_never(r)
@@ -264,7 +267,7 @@ def upgrade(
         await connect_with_spinner(smpclient)
 
         with open(file, "rb") as f:
-            await upload_with_progress_bar(smpclient, f, slot)
+            await upload_with_progress_bar(smpclient, f, image_number)
 
         mark: Final = await decide_mark()
 
@@ -285,12 +288,12 @@ def upgrade(
                         if len(r.images) == 0:
                             print("No images on device!")
                             raise typer.Exit(code=1)
-                        for image in r.images:
-                            if image.slot == slot:
-                                image_hash = image.hash
+                        for state in r.images:
+                            if state.slot == image_number:
+                                image_hash = state.hash
                                 break
                         if image_hash is None:
-                            print(f"Image with slot {slot} not found!")
+                            print(f"Image with slot {image_number} not found!")
                             raise typer.Exit(code=1)
                     else:
                         assert_never(r)

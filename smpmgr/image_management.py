@@ -91,7 +91,7 @@ class Mark(Enum):
     RECOVERY_WITHOUT_IMAGE_STATE = auto()
     """No image is active, the upload is in a secondary, and the report has no flags."""
     BY_SLOT = auto()
-    """The upload isn't listed, so --slot decides."""
+    """The upload isn't listed, so --image decides."""
     CONFIRM = auto()
     """(dangerous) --confirm."""
 
