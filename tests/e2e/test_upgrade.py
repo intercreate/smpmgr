@@ -111,6 +111,12 @@ class UploadedImageIsNotActive(AssertionError):
             id="swap_with_serial_recovery-mcuboot_serial_recovery-slot_2",
         ),
         pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "1")),
+            id="swap_with_serial_recovery-mcuboot_serial_recovery-slot_1",
+        ),
+        pytest.param(
             SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
             ZephyrApplication(),
             Upgrade(options=("--slot", "1"), image=1),
@@ -121,6 +127,12 @@ class UploadedImageIsNotActive(AssertionError):
             MCUbootSerialRecovery(),
             Upgrade(options=("--slot", "4"), image=1),
             id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-slot_4",
+        ),
+        pytest.param(
+            SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "3"), image=1),
+            id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-slot_3",
         ),
         pytest.param(
             DIRECT_XIP_WITH_REVERT,
