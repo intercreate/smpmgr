@@ -15,6 +15,9 @@ _MPS2_AN385: Final = FIXTURES / "zephyr_f33aa2bc4a43_smp_server_27c54835_mps2_an
 _MPS2_AN385_44465954: Final = (
     FIXTURES / "zephyr_f33aa2bc4a43_smp_server_44465954_mps2_an385_serial_recovery"
 )
+_MPS2_AN385_ZEPHYR_4_5_0: Final = (
+    FIXTURES / "zephyr_4.5.0_smp_server_dfeedb45_mps2_an385_serial_recovery"
+)
 
 
 class Preloaded(NamedTuple):
@@ -113,6 +116,25 @@ SWAP_2_IMAGES_WITH_SERIAL_RECOVERY: Final = Firmware(
     board_args=_mps2_an385(_loader(f"{_MPS2_AN385_44465954}_swap_2_images.hex")),
     signed_image=Path(f"{_MPS2_AN385_44465954}_swap_2_images.signed.bin"),
     installation=InstalledThroughRecovery(recovery_images=(0, 3)),
+)
+
+
+SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0: Final = Firmware(
+    board_args=_mps2_an385(_loader(f"{_MPS2_AN385_ZEPHYR_4_5_0}_swap.hex")),
+    signed_image=Path(f"{_MPS2_AN385_ZEPHYR_4_5_0}_swap.signed.bin"),
+    installation=InstalledThroughRecovery(recovery_images=(0,)),
+)
+
+SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0: Final = Firmware(
+    board_args=_mps2_an385(_loader(f"{_MPS2_AN385_ZEPHYR_4_5_0}_swap_2_images.hex")),
+    signed_image=Path(f"{_MPS2_AN385_ZEPHYR_4_5_0}_swap_2_images.signed.bin"),
+    installation=InstalledThroughRecovery(recovery_images=(0, 3)),
+)
+
+SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0: Final = Firmware(
+    board_args=_mps2_an385(_loader(f"{_MPS2_AN385_ZEPHYR_4_5_0}_swap_no_image_state.hex")),
+    signed_image=Path(f"{_MPS2_AN385_ZEPHYR_4_5_0}_swap_no_image_state.signed.bin"),
+    installation=InstalledThroughRecovery(recovery_images=(0,)),
 )
 
 

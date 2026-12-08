@@ -23,6 +23,7 @@ from smpclient.transport.serial import SMPSerialTransport
 from typing_extensions import assert_never
 
 import smpmgr
+from smpmgr.image_management import has_image_state_flags
 from tests.e2e.images import with_version
 from tests.e2e.qemu import (
     DIRECT_XIP_WITH_REVERT,
@@ -31,13 +32,17 @@ from tests.e2e.qemu import (
     RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
     SWAP,
     SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+    SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
     SWAP_WITH_SERIAL_RECOVERY,
+    SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0,
+    SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
     Firmware,
     InstalledThroughRecovery,
     Preloaded,
     Server,
     serve,
 )
+from tests.test_upgrade_mark import RecoveryReport
 
 pytestmark = [
     pytest.mark.e2e,
@@ -135,6 +140,39 @@ class UploadedImageIsNotActive(AssertionError):
             id="swap_2_images_with_serial_recovery-mcuboot_serial_recovery-slot_3",
         ),
         pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "1")),
+            id="swap_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_1",
+        ),
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "2")),
+            id="swap_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_2",
+        ),
+        pytest.param(
+            SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "3"), image=1),
+            id="swap_2_images_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_3",
+        ),
+        pytest.param(
+            SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "4"), image=1),
+            id="swap_2_images_with_serial_recovery-zephyr_4.5.0-mcuboot_serial_recovery-slot_4",
+        ),
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0,
+            MCUbootSerialRecovery(),
+            Upgrade(options=("--slot", "1")),
+            id=(
+                "swap_with_serial_recovery_no_image_state-zephyr_4.5.0"
+                "-mcuboot_serial_recovery-slot_1"
+            ),
+        ),
+        pytest.param(
             DIRECT_XIP_WITH_REVERT,
             ZephyrApplication(),
             Upgrade(),
@@ -164,6 +202,99 @@ def test_upgrade_boots_the_uploaded_image(
         upgrade.image,
     ):
         raise UploadedImageIsNotActive(after)
+
+
+def test_recovery_without_image_state_refuses_to_reset_into_an_unmarked_secondary(
+    tmp_path: Path,
+) -> None:
+    """The printed workaround, marking from the application, then completes the upgrade."""
+
+    signed_upgrade: Final = tmp_path / "upgrade.signed.bin"
+    signed_upgrade.write_bytes(
+        with_version(
+            SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0.signed_image.read_bytes(),
+            ImageVersion(1, 0, 0, 0),
+        )
+    )
+    upload_hash: Final = ImageInfo.load_file(str(signed_upgrade)).get_tlv(IMAGE_TLV.SHA256).value
+
+    async def refuse_then_mark_from_the_application() -> (
+        tuple[CliResult, list[ImageState], list[ImageState]]
+    ):
+        async with serve(SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0, tmp_path) as server:
+            await install(SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0, server)
+            await server.application_ready()
+            await answer_with(MCUbootSerialRecovery(), server)
+            refused = await smpmgr_cli(server.port, "upgrade", "--slot", "2", str(signed_upgrade))
+            with pytest.raises(TimeoutError):
+                await server.application_ready(timeout_s=10.0)
+            in_recovery = await image_states(server.port)
+
+            assert (result := await smpmgr_cli(server.port, "os", "reset")).returncode == 0, result
+            await server.application_ready()
+            assert (
+                result := await smpmgr_cli(server.port, "image", "state-write", upload_hash.hex())
+            ).returncode == 0, result
+            assert (result := await smpmgr_cli(server.port, "os", "reset")).returncode == 0, result
+            await server.application_ready()
+            return refused, in_recovery, await image_states(server.port)
+
+    refused, in_recovery, after = asyncio.run(refuse_then_mark_from_the_application())
+
+    assert refused.returncode == 1, refused.output
+    assert f"smpmgr image state-write {upload_hash.hex()}" in " ".join(
+        refused.output.split()
+    ), refused.output
+    assert recovery_report(in_recovery) is RecoveryReport.NO_FLAGS, in_recovery
+    assert any(state.slot == 1 and state.hash == upload_hash for state in in_recovery), in_recovery
+    assert runs(after, upload_hash, 0), after
+
+
+@pytest.mark.parametrize(
+    "firmware, expected",
+    (
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY, RecoveryReport.ACTIVE_PRIMARY, id="mcuboot_before_2.5.0"
+        ),
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
+            RecoveryReport.IMAGE_STATE,
+            id="zephyr_4.5.0-mcuboot_2.5.0",
+        ),
+        pytest.param(
+            SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0,
+            RecoveryReport.NO_FLAGS,
+            id="zephyr_4.5.0-mcuboot_2.5.0-no_image_state",
+        ),
+    ),
+)
+def test_serial_recovery_reports_image_states_by_mcuboot_version(
+    firmware: Firmware, expected: RecoveryReport, tmp_path: Path
+) -> None:
+    async def recovery_image_states() -> list[ImageState]:
+        async with serve(firmware, tmp_path) as server:
+            await install(firmware, server)
+            await server.application_ready()
+            await answer_with(MCUbootSerialRecovery(), server)
+            return await image_states(server.port)
+
+    states: Final = asyncio.run(recovery_image_states())
+
+    assert recovery_report(states) is expected, states
+
+
+def recovery_report(states: list[ImageState]) -> RecoveryReport:
+    match any(state.active and state.slot == 0 for state in states), any(
+        map(has_image_state_flags, states)
+    ):
+        case True, _:
+            return RecoveryReport.ACTIVE_PRIMARY
+        case False, True:
+            return RecoveryReport.IMAGE_STATE
+        case False, False:
+            return RecoveryReport.NO_FLAGS
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 async def upgrade_and_reboot(

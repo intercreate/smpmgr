@@ -24,7 +24,10 @@ from tests.e2e.qemu import (
     RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
     SWAP,
     SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+    SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
     SWAP_WITH_SERIAL_RECOVERY,
+    SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0,
+    SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
     Firmware,
 )
 
@@ -47,6 +50,9 @@ def test_vendored_fixture_matches_sha256sums(digest: str, name: str) -> None:
         DIRECT_XIP_WITH_REVERT,
         SWAP_WITH_SERIAL_RECOVERY,
         SWAP_2_IMAGES_WITH_SERIAL_RECOVERY,
+        SWAP_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
+        SWAP_2_IMAGES_WITH_SERIAL_RECOVERY_ZEPHYR_4_5_0,
+        SWAP_WITH_SERIAL_RECOVERY_NO_IMAGE_STATE_ZEPHYR_4_5_0,
     ),
     ids=(
         "swap",
@@ -56,6 +62,9 @@ def test_vendored_fixture_matches_sha256sums(digest: str, name: str) -> None:
         "direct_xip_with_revert",
         "swap_with_serial_recovery",
         "swap_2_images_with_serial_recovery",
+        "swap_with_serial_recovery-zephyr_4.5.0",
+        "swap_2_images_with_serial_recovery-zephyr_4.5.0",
+        "swap_with_serial_recovery_no_image_state-zephyr_4.5.0",
     ),
 )
 def test_with_version_rehashes_an_unsigned_image(firmware: Firmware, tmp_path: Path) -> None:
