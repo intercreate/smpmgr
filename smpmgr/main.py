@@ -39,18 +39,14 @@ from smpmgr.common import (
 )
 from smpmgr.image_management import (
     IMAGE_HASH_TLV_NAMES,
-    Fatal,
     ImageFormat,
     ImageFormatOption,
-    Mark,
-    Tolerated,
-    decide_test_mark,
     get_image_hash_tlv,
-    unsupported_mark,
     upload_with_progress_bar,
 )
 from smpmgr.logging import LogLevel, setup_logging
 from smpmgr.plugins import get_plugins
+from smpmgr.upgrade_mark import Fatal, Mark, Tolerated, decide_test_mark, unsupported_mark
 from smpmgr.user import intercreate
 
 logger = logging.getLogger(__name__)

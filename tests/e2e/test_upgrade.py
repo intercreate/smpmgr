@@ -23,7 +23,7 @@ from smpclient.transport.serial import SMPSerialTransport
 from typing_extensions import assert_never
 
 import smpmgr
-from smpmgr.image_management import has_image_state_flags
+from smpmgr.upgrade_mark import has_image_state_flags
 from tests.e2e.images import with_version
 from tests.e2e.qemu import (
     DIRECT_XIP_WITH_REVERT,
