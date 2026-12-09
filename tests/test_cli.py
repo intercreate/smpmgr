@@ -27,6 +27,17 @@ def test_nested_help_builds_commands() -> None:
     assert "reset" in result.output
 
 
+@pytest.mark.parametrize("command", [["upgrade"], ["image", "state-write"]])
+def test_confirm_help_forbids_confirming_through_serial_recovery(command: list[str]) -> None:
+    result = runner.invoke(app, [*command, "--help"], terminal_width=400)
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "Never confirm through MCUboot serial recovery: "
+        "the new image should confirm itself after it boots."
+    ) in " ".join(result.output.replace("│", " ").split())
+
+
 def test_version_reports_installed_package_version() -> None:
     result = runner.invoke(app, ["--version"])
 

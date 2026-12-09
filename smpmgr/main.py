@@ -188,6 +188,8 @@ def upgrade(
             "With this flag: the image is immediately marked as permanent, bypassing MCUboot's "
             "test/revert safety mechanism. "
             "[red]WARNING[/red]: Using --confirm skips the test boot and can brick your device. "
+            "Never confirm through MCUboot serial recovery: "
+            "the new image should confirm itself after it boots. "
             "[bold]Only use this flag in development scenarios where recovery is possible[/bold], "
             "such as: MCUboot has serial recovery enabled and you have access to the physical "
             "serial interface; JTAG/SWD debug headers are exposed and not locked; "

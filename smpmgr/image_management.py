@@ -149,6 +149,8 @@ def state_write(
             "With HASH: confirms a different image without testing (dangerous). "
             "[red]WARNING[/red]: Confirming an untested image can brick your device "
             "if it fails to boot. "
+            "Never confirm through MCUboot serial recovery: "
+            "the new image should confirm itself after it boots. "
             "Best practice: always test first by marking for test swap, "
             "rebooting to verify the image works, "
             "then confirm the running image with 'smpmgr image state-write --confirm' "
