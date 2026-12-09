@@ -13,7 +13,7 @@ from rich import print
 from smp import error as smperr
 from smp.os_management import OS_MGMT_RET_RC
 from smpclient.generics import error, error_v1, error_v2, success
-from smpclient.mcuboot import ImageInfo, ImageTLVValue
+from smpclient.mcuboot import ImageInfo
 from smpclient.requests.image_management import ImageStatesRead, ImageStatesWrite
 from smpclient.requests.os_management import ResetWrite
 from typing_extensions import Annotated, assert_never
@@ -40,7 +40,6 @@ from smpmgr.common import (
 from smpmgr.image_management import (
     IMAGE_HASH_TLV_NAMES,
     ImageFormat,
-    ImageFormatOption,
     get_image_hash_tlv,
     upload_with_progress_bar,
 )
@@ -201,35 +200,40 @@ def upgrade(
             "(or some other mechanism).",
         ),
     ] = False,
-    format: ImageFormatOption = ImageFormat.MCUBOOT,
+    format: Annotated[ImageFormat, typer.Option("--format", hidden=True)] = ImageFormat.MCUBOOT,
 ) -> None:
     """Upload a FW image, mark it for next boot, and reset the device."""
 
-    image_hash_tlv: ImageTLVValue | None = None
-
     match format:
         case ImageFormat.MCUBOOT:
-            try:
-                image_info = ImageInfo.load_file(str(file))
-                logger.info(str(image_info))
-            except Exception as e:
-                typer.echo(
-                    f"Inspection of FW image failed: {e}\n"
-                    "If this is not an MCUboot image, retry with --format=any."
-                )
-                raise typer.Exit(code=1)
-
-            if (image_hash_tlv := get_image_hash_tlv(image_info)) is None:
-                typer.echo(
-                    f"Could not find an image hash TLV ({IMAGE_HASH_TLV_NAMES}) in image. "
-                    "If this is not an MCUboot image, retry with --format=any."
-                )
-                raise typer.Exit(code=1)
-            logger.info(f"Image hash TLV: {image_hash_tlv}")
-        case ImageFormat.ANY:
             pass
-        case _ as unreachable:
-            assert_never(unreachable)
+        case ImageFormat.ANY:
+            raise typer.BadParameter(
+                "upgrade marks only MCUboot images. "
+                f"For any other format, {upload_any_then_reset(file, slot)}.",
+                ctx=ctx,
+                param_hint="'--format'",
+            )
+        case _ as unreachable_format:
+            assert_never(unreachable_format)
+
+    try:
+        image_info = ImageInfo.load_file(str(file))
+        logger.info(str(image_info))
+    except Exception as e:
+        typer.echo(
+            f"Inspection of FW image failed: {e}\n"
+            f"If this is not an MCUboot image, {upload_any_then_reset(file, slot)}."
+        )
+        raise typer.Exit(code=1)
+
+    if (image_hash_tlv := get_image_hash_tlv(image_info)) is None:
+        typer.echo(
+            f"Could not find an image hash TLV ({IMAGE_HASH_TLV_NAMES}) in image. "
+            f"If this is not an MCUboot image, {upload_any_then_reset(file, slot)}."
+        )
+        raise typer.Exit(code=1)
+    logger.info(f"Image hash TLV: {image_hash_tlv}")
 
     options = cast(Options, ctx.obj)
     smpclient = get_smpclient(options)
@@ -239,24 +243,16 @@ def upgrade(
     async def decide_mark() -> Mark:
         if confirm:
             return Mark.CONFIRM
-        match format:
-            case ImageFormat.MCUBOOT:
-                assert image_hash_tlv is not None
-                r = await smp_request(smpclient, ImageStatesRead(), "Waiting for image states...")
-                if success(r):
-                    return decide_test_mark(r.images, image_hash_tlv.value, slot)
-                elif error(r):
-                    logger.info(f"No image states, deciding by --slot: {r}")
-                    return by_slot
-                else:
-                    assert_never(r)
-            case ImageFormat.ANY:
-                return by_slot
-            case _ as unreachable:
-                assert_never(unreachable)
+        r = await smp_request(smpclient, ImageStatesRead(), "Waiting for image states...")
+        if success(r):
+            return decide_test_mark(r.images, image_hash_tlv.value, slot)
+        elif error(r):
+            logger.info(f"No image states, deciding by --slot: {r}")
+            return by_slot
+        else:
+            assert_never(r)
 
     async def f() -> None:
-        image_hash: bytes | None = None
         await connect_with_spinner(smpclient)
 
         with open(file, "rb") as f:
@@ -265,37 +261,9 @@ def upgrade(
         mark: Final = await decide_mark()
 
         if mark is not Mark.NO:
-            match format:
-                case ImageFormat.MCUBOOT:
-                    assert image_hash_tlv is not None
-                    image_hash = image_hash_tlv.value
-                case ImageFormat.ANY:
-                    r = await smp_request(
-                        smpclient, ImageStatesRead(), "Waiting for image states..."
-                    )
-
-                    if error(r):
-                        print(r)
-                        raise typer.Exit(code=1)
-                    elif success(r):
-                        if len(r.images) == 0:
-                            print("No images on device!")
-                            raise typer.Exit(code=1)
-                        for image in r.images:
-                            if image.slot == slot:
-                                image_hash = image.hash
-                                break
-                        if image_hash is None:
-                            print(f"Image with slot {slot} not found!")
-                            raise typer.Exit(code=1)
-                    else:
-                        assert_never(r)
-                case _ as unreachable:
-                    assert_never(unreachable)
-
             image_states_response = await smp_request(
                 smpclient,
-                ImageStatesWrite(hash=image_hash, confirm=confirm),
+                ImageStatesWrite(hash=image_hash_tlv.value, confirm=confirm),
                 "Marking uploaded image for permanent upgrade..."
                 if confirm
                 else "Marking uploaded image for test upgrade...",
@@ -306,7 +274,7 @@ def upgrade(
                 error_v1(image_states_response)
                 and image_states_response.rc == smperr.MGMT_ERR.ENOTSUP
             ):
-                match unsupported_mark(mark, image_hash, str(image_states_response)):
+                match unsupported_mark(mark, image_hash_tlv.value, str(image_states_response)):
                     case Tolerated(message):
                         print(message)
                     case Fatal(message):
@@ -343,6 +311,13 @@ def upgrade(
             print("The device may take a few minutes to boot the new image.")
 
     asyncio.run(f())
+
+
+def upload_any_then_reset(file: Path, slot: int) -> str:
+    return (
+        "run, with the same connection options, 'smpmgr image upload --format any"
+        f"{' --slot ' + str(slot) if slot else ''} {file}', then 'smpmgr os reset'"
+    )
 
 
 @app.command()
