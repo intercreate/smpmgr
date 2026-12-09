@@ -11,7 +11,7 @@ from typing import Final
 import pytest
 from smp.image_management import ImageState
 
-from smpmgr.image_management import Fatal, Mark, Tolerated, decide_test_mark, unsupported_mark
+from smpmgr.upgrade_mark import Fatal, Mark, Tolerated, decide_test_mark, unsupported_mark
 
 RUNNING: Final = bytes([0x11] * 32)
 UPLOADED: Final = bytes([0x22] * 32)

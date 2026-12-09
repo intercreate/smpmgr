@@ -16,17 +16,18 @@ from smp.os_management import BootMode
 from smpclient import SMPClient
 from smpclient.exceptions import SMPClientException
 from smpclient.generics import error_v1, success
-from smpclient.mcuboot import IMAGE_TLV, ImageInfo, ImageVersion
+from smpclient.mcuboot import IMAGE_F, IMAGE_TLV, ImageInfo, ImageVersion
 from smpclient.requests.image_management import ImageStatesRead
 from smpclient.requests.os_management import EchoWrite, ResetWrite
 from smpclient.transport.serial import SMPSerialTransport
 from typing_extensions import assert_never
 
 import smpmgr
-from smpmgr.image_management import has_image_state_flags
+from smpmgr.upgrade_mark import has_image_state_flags
 from tests.e2e.images import with_version
 from tests.e2e.qemu import (
     DIRECT_XIP_WITH_REVERT,
+    FIXTURES,
     RAM_LOAD,
     RAM_LOAD_WITH_REVERT,
     RAM_LOAD_WITH_REVERT_DIRECT_UPLOAD,
@@ -248,6 +249,35 @@ def test_recovery_without_image_state_refuses_to_reset_into_an_unmarked_secondar
     assert recovery_report(in_recovery) is RecoveryReport.NO_FLAGS, in_recovery
     assert any(state.slot == 1 and state.hash == upload_hash for state in in_recovery), in_recovery
     assert runs(after, upload_hash, 0), after
+
+
+def test_upgrade_marks_a_non_bootable_image_without_booting_it(tmp_path: Path) -> None:
+    """The image shape of zephyrproject-rtos/zephyr#128035 needs no --format any."""
+
+    non_bootable: Final = FIXTURES / "nonbootable_zeros_imgtool_2.5.2.signed.bin"
+    assert ImageInfo.load_file(str(non_bootable)).header.flags == IMAGE_F.NON_BOOTABLE
+
+    async def upgrade_then_states() -> tuple[CliResult, list[ImageState]]:
+        async with serve(SWAP, tmp_path) as server:
+            await install(SWAP, server)
+            await server.application_ready()
+            await answer_with(ZephyrApplication(), server)
+            result = await smpmgr_cli(server.port, "upgrade", str(non_bootable))
+            await server.application_ready()
+            return result, await image_states(server.port)
+
+    result, after = asyncio.run(upgrade_then_states())
+
+    assert result.returncode == 0, result.output
+    assert any(
+        state.slot == 1
+        and state.hash == ImageInfo.load_file(str(non_bootable)).get_tlv(IMAGE_TLV.SHA256).value
+        and not state.bootable
+        for state in after
+    ), after
+    assert runs(
+        after, ImageInfo.load_file(str(SWAP.signed_image)).get_tlv(IMAGE_TLV.SHA256).value, 0
+    ), after
 
 
 @pytest.mark.parametrize(
