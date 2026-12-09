@@ -1,6 +1,7 @@
 """Runtime discovery and execution of user-provided plugins."""
 
 import logging
+import sys
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Final, NamedTuple
@@ -33,12 +34,17 @@ def get_plugins(argv: list[str]) -> tuple[Plugin, ...]:
             else:
                 raise ValueError(f"Invalid plugin path: {path}")
 
-    files: Final = tuple(file for path in paths for file in path.glob("*_group.py"))
+    files: Final = tuple(
+        (f"smpmgr_plugin_{index}_{file.stem}", file)
+        for index, path in enumerate(paths)
+        for file in path.glob("*_group.py")
+    )
 
     plugins: Final[list[Plugin]] = []
-    for file in files:
-        if (spec := spec_from_file_location(file.stem, file)) and spec.loader:
+    for module_name, file in files:
+        if (spec := spec_from_file_location(module_name, file)) and spec.loader:
             module = module_from_spec(spec)
+            sys.modules[module_name] = module
             spec.loader.exec_module(module)
         else:
             raise ImportError(f"Could not load module from {file}")
