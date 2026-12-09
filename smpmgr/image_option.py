@@ -8,8 +8,9 @@ ImageOption: TypeAlias = Annotated[
     int | None,
     typer.Option(
         "--image",
-        help="The SMP upload `image` field, sent unchanged: the server decides what the number "
-        "means. 0 (default) is its default target.",
+        help="The SMP upload `image` field, default 0, sent unchanged: the server decides what "
+        "it means (see below). smpmgr doesn't check it; a refusal prints the server's error "
+        "code and exits 1.",
     ),
 ]
 

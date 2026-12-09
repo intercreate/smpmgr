@@ -33,6 +33,7 @@ from smpclient.requests.image_management import (
 )
 
 from smpmgr.common import Options, connect_with_spinner, get_smpclient, smp_request
+from smpmgr.image_numbers import image_numbers_help
 from smpmgr.image_option import DeprecatedSlotOption, ImageOption, resolve_image_option
 
 logger = logging.getLogger(__name__)
@@ -332,7 +333,7 @@ async def upload_with_progress_bar(
             raise typer.Exit(code=1)
 
 
-@app.command()
+@app.command(epilog=image_numbers_help())
 def upload(
     ctx: typer.Context,
     file: Annotated[Path, typer.Argument(help="Path to FW image")],

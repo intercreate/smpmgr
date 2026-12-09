@@ -49,6 +49,7 @@ from smpmgr.image_management import (
     unsupported_mark,
     upload_with_progress_bar,
 )
+from smpmgr.image_numbers import image_numbers_help
 from smpmgr.image_option import DeprecatedSlotOption, ImageOption, resolve_image_option
 from smpmgr.logging import LogLevel, setup_logging
 from smpmgr.plugins import get_plugins
@@ -179,7 +180,7 @@ def options(
     # it must be the case that only one is provided.
 
 
-@app.command()
+@app.command(epilog=image_numbers_help())
 def upgrade(
     ctx: typer.Context,
     file: Annotated[Path, typer.Argument(help="Path to FW image")],
