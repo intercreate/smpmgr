@@ -5,7 +5,7 @@ import io
 import logging
 import sys
 from dataclasses import dataclass, fields
-from typing import Final, Type, TypedDict, TypeVar, assert_never
+from typing import Final, NamedTuple, Type, TypedDict, TypeVar, assert_never
 
 import typer
 from rich import get_console
@@ -16,7 +16,7 @@ from smp.exceptions import SMPBadStartDelimiter
 from smpclient import SMPClient
 from smpclient.generics import SMPRequest, TEr1, TEr2, TRep
 from smpclient.transport.ble import SMPBLETransport
-from smpclient.transport.serial import SMPSerialTransport
+from smpclient.transport.serial import BufferParams, SMPSerialTransport
 from smpclient.transport.udp import SMPUDPTransport
 
 logger = logging.getLogger(__name__)
@@ -49,9 +49,6 @@ DEFAULT_LINE_BUFFERS: Final = 2
 
 
 class SMPSerialTransportKwargs(TypedDict, total=False):
-    max_smp_encoded_frame_size: int
-    line_length: int
-    line_buffers: int
     baudrate: int
 
 
@@ -61,45 +58,7 @@ def get_custom_smpclient(options: Options, smp_client_cls: Type[TSMPClient]) -> 
         logger.info(
             f"Initializing SMPClient with the SMPSerialTransport, {options.transport.port=}"
         )
-        kwargs: SMPSerialTransportKwargs = {}
-        match (options.line_length, options.line_buffers, options.mtu):
-            case (int(), int(), None):
-                kwargs['line_length'] = options.line_length
-                kwargs['line_buffers'] = options.line_buffers
-                kwargs['max_smp_encoded_frame_size'] = options.line_length * options.line_buffers
-            case (int(), None, None):
-                kwargs['line_length'] = options.line_length
-                kwargs['line_buffers'] = DEFAULT_LINE_BUFFERS
-                kwargs['max_smp_encoded_frame_size'] = options.line_length * DEFAULT_LINE_BUFFERS
-            case (None, int(), None):
-                kwargs['line_length'] = DEFAULT_LINE_LENGTH
-                kwargs['line_buffers'] = options.line_buffers
-                kwargs['max_smp_encoded_frame_size'] = DEFAULT_LINE_LENGTH * options.line_buffers
-            case (None, None, int()):
-                kwargs['line_length'] = options.mtu
-                kwargs['line_buffers'] = 1
-                kwargs['max_smp_encoded_frame_size'] = options.mtu
-                typer.echo(
-                    typer.style(
-                        "Warning: --mtu is deprecated for serial transport."
-                        " Use --line-length and --line-buffers instead."
-                        f" --mtu {options.mtu} has been applied as"
-                        f" --line-length {options.mtu} --line-buffers 1.",
-                        fg=typer.colors.YELLOW,
-                    )
-                )
-            case (None, None, None):
-                kwargs['line_length'] = DEFAULT_LINE_LENGTH
-                kwargs['line_buffers'] = DEFAULT_LINE_BUFFERS
-                kwargs['max_smp_encoded_frame_size'] = DEFAULT_LINE_LENGTH * DEFAULT_LINE_BUFFERS
-            case (_, _, int()):
-                typer.echo("--mtu cannot be used with --line-length or --line-buffers.")
-                raise typer.Exit(code=1)
-            case _:
-                assert_never((options.line_length, options.line_buffers, options.mtu))  # type: ignore[arg-type] # noqa: E501
-        if options.baudrate is not None:
-            kwargs['baudrate'] = options.baudrate
-        return smp_client_cls(SMPSerialTransport(**kwargs), options.transport.port, options.timeout)
+        return smp_client_cls(serial_transport(options), options.transport.port, options.timeout)
     elif options.transport.ble is not None:
         logger.info(f"Initializing SMPClient with the SMPBLETransport, {options.transport.ble=}")
         return smp_client_cls(
@@ -122,6 +81,71 @@ def get_custom_smpclient(options: Options, smp_client_cls: Type[TSMPClient]) -> 
         )
         typer.echo("See smpmgr --help.")
         raise typer.Exit(code=1)
+
+
+def serial_transport(options: Options) -> SMPSerialTransport:
+    buffer_options: Final = serial_buffer_options(options)
+    kwargs: SMPSerialTransportKwargs = (
+        {} if options.baudrate is None else {"baudrate": options.baudrate}
+    )
+    try:
+        return SMPSerialTransport(buffer_options.params, **kwargs)
+    except ValueError as e:
+        raise typer.BadParameter(
+            str(e),
+            param_hint=(
+                *buffer_options.option_names,
+                *(() if options.baudrate is None else ("--baudrate",)),
+            )
+            or None,
+        )
+
+
+class SerialBufferOptions(NamedTuple):
+    params: BufferParams
+    option_names: tuple[str, ...]
+
+
+def serial_buffer_options(options: Options) -> SerialBufferOptions:
+    match (options.line_length, options.line_buffers, options.mtu):
+        case (int(), int(), None):
+            return SerialBufferOptions(
+                BufferParams(line_length=options.line_length, line_buffers=options.line_buffers),
+                ("--line-length", "--line-buffers"),
+            )
+        case (int(), None, None):
+            return SerialBufferOptions(
+                BufferParams(line_length=options.line_length, line_buffers=DEFAULT_LINE_BUFFERS),
+                ("--line-length",),
+            )
+        case (None, int(), None):
+            return SerialBufferOptions(
+                BufferParams(line_length=DEFAULT_LINE_LENGTH, line_buffers=options.line_buffers),
+                ("--line-buffers",),
+            )
+        case (None, None, int()):
+            typer.echo(
+                typer.style(
+                    "Warning: --mtu is deprecated for serial transport."
+                    " Use --line-length and --line-buffers instead."
+                    f" --mtu {options.mtu} has been applied as"
+                    f" --line-length {options.mtu} --line-buffers 1.",
+                    fg=typer.colors.YELLOW,
+                )
+            )
+            return SerialBufferOptions(
+                BufferParams(line_length=options.mtu, line_buffers=1), ("--mtu",)
+            )
+        case (None, None, None):
+            return SerialBufferOptions(
+                BufferParams(line_length=DEFAULT_LINE_LENGTH, line_buffers=DEFAULT_LINE_BUFFERS),
+                (),
+            )
+        case (_, _, int()):
+            typer.echo("--mtu cannot be used with --line-length or --line-buffers.")
+            raise typer.Exit(code=1)
+        case _:
+            assert_never((options.line_length, options.line_buffers, options.mtu))  # type: ignore[arg-type] # noqa: E501
 
 
 def get_smpclient(options: Options) -> SMPClient:
