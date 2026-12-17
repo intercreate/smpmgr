@@ -36,6 +36,7 @@ def shell(
             Execute(argv=shlex.split(command)),
             f"Waiting response to {command}...",
             timeout_s=timeout,
+            check="response",
         )
         if success(response):
             if response.ret == 0:  # success, regular text color

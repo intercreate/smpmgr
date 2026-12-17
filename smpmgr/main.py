@@ -11,8 +11,7 @@ import typer
 import typer.rich_utils
 from rich import print
 from smp import error as smperr
-from smp.os_management import OS_MGMT_RET_RC
-from smpclient.generics import error, error_v1, error_v2, success
+from smpclient.generics import error, error_v1, success
 from smpclient.mcuboot import ImageInfo, ImageTLVValue
 from smpclient.requests.image_management import ImageStatesRead, ImageStatesWrite
 from smpclient.requests.os_management import ResetWrite
@@ -324,22 +323,7 @@ def upgrade(
             else:
                 assert_never(image_states_response)
 
-        reset_response = await smp_request(smpclient, ResetWrite())
-        if success(reset_response):
-            pass
-        elif error(reset_response):
-            if error_v1(reset_response):
-                if reset_response.rc != smperr.MGMT_ERR.EOK:
-                    print(reset_response)
-                    raise typer.Exit(code=1)
-            elif error_v2(reset_response):
-                if reset_response.err.rc != OS_MGMT_RET_RC.OK:
-                    print(reset_response)
-                    raise typer.Exit(code=1)
-            else:
-                assert_never(reset_response)
-        else:
-            assert_never(reset_response)
+        await smp_request(smpclient, ResetWrite(), check="status")
 
         print("Upgrade complete.")
 
