@@ -4,6 +4,7 @@ from typing import cast
 import typer
 from rich import print
 from rich.table import Table
+from smpclient.generics import success
 from smpclient.requests.statistics_management import GroupData, ListOfGroups
 
 from smpmgr.common import Options, connect_with_spinner, get_smpclient, smp_request
@@ -23,7 +24,7 @@ def list_stats(
 
     async def f() -> None:
         await connect_with_spinner(smpclient)
-        r = await smp_request(smpclient, ListOfGroups())  # type: ignore
+        r = await smp_request(smpclient, ListOfGroups(), check="response")
 
         if verbose:
             print(r)
@@ -52,7 +53,7 @@ def smp_svr_stats(ctx: typer.Context) -> None:
 
     async def f() -> None:
         await connect_with_spinner(smpclient)
-        r = await smp_request(smpclient, GroupData(name="smp_svr_stats"))
+        r = await smp_request(smpclient, GroupData(name="smp_svr_stats"), check="response")
         print(r)
 
     asyncio.run(f())
@@ -69,7 +70,7 @@ def get_group(
 
     async def f() -> None:
         await connect_with_spinner(smpclient)
-        r = await smp_request(smpclient, GroupData(name=group_id))
+        r = await smp_request(smpclient, GroupData(name=group_id), check="response")
         print(r)
 
     asyncio.run(f())
@@ -88,17 +89,21 @@ def fetch_all_groups(
     async def f() -> None:
         await connect_with_spinner(smpclient)
 
-        list_response = await smp_request(smpclient, ListOfGroups())  # type: ignore
+        list_response = await smp_request(smpclient, ListOfGroups(), check="response")
 
         if not hasattr(list_response, 'stat_list') or not list_response.stat_list:
             print("No statistics groups available")
             return
 
         groups_data = []
+        failed = False
 
         for group_name in list_response.stat_list:
             group_data = await smp_request(smpclient, GroupData(name=group_name))
-            groups_data.append({'name': group_name, 'data': group_data})
+            available = success(group_data)
+            if not available:
+                failed = True
+            groups_data.append({'name': group_name, 'data': group_data, 'available': available})
 
         if verbose:
             for group_info in groups_data:
@@ -112,7 +117,7 @@ def fetch_all_groups(
 
             for group_info in groups_data:
                 group_name = str(group_info['name'])
-                data_available = "Yes" if group_info['data'] else "No"
+                data_available = "Yes" if group_info['available'] else "No"
                 table.add_row(group_name, data_available)
 
             print(table)
@@ -122,5 +127,8 @@ def fetch_all_groups(
                 print(f"\n[bold cyan]Group: {group_info['name']}[/bold cyan]")
                 print("Data:")
                 print(group_info['data'])
+
+        if failed:
+            raise typer.Exit(code=1)
 
     asyncio.run(f())

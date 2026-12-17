@@ -5,7 +5,7 @@ import io
 import logging
 import sys
 from dataclasses import dataclass, fields
-from typing import Final, Type, TypedDict, TypeVar, assert_never
+from typing import Final, Literal, Type, TypedDict, TypeVar, assert_never
 
 import typer
 from rich import get_console
@@ -14,7 +14,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from serial import SerialException
 from smp.exceptions import SMPBadStartDelimiter
 from smpclient import SMPClient
-from smpclient.generics import SMPRequest, TEr1, TEr2, TRep
+from smpclient.generics import SMPRequest, TEr1, TEr2, TRep, error_v1, error_v2, success
 from smpclient.transport.ble import SMPBLETransport
 from smpclient.transport.serial import SMPSerialTransport
 from smpclient.transport.udp import SMPUDPTransport
@@ -172,14 +172,30 @@ async def smp_request(
     request: SMPRequest[TRep, TEr1, TEr2],
     description: str | None = None,
     timeout_s: float | None = None,
+    *,
+    check: Literal["response", "status"] | None = None,
 ) -> TRep | TEr1 | TEr2:
+    """Return the raw response by default so callers can handle SMP errors themselves.
+
+    Commands that need data check for a successful response. Commands that only
+    need acknowledgment also accept an explicit zero status in either error format.
+    """
     with spinner_progress(get_console()) as progress:
         description = description or f"Waiting for response to {request.__class__.__name__}..."
         task = progress.add_task(description=description, total=None)
         try:
             r = await smpclient.request(request, timeout_s)
-            progress.update(task, description=f"{description} OK", completed=True)
-            return r
+            zero_status = (error_v1(r) and r.rc == 0) or (
+                error_v2(r) and r.err.group == request.header.group_id and r.err.rc == 0
+            )
+            accepted = success(r) or (zero_status and check == "status")
+            if accepted:
+                status = "OK"
+            elif check is None:
+                status = "received"
+            else:
+                status = "missing response data" if zero_status else "SMP error"
+            progress.update(task, description=f"{description} {status}", completed=True)
         except asyncio.TimeoutError:
             progress.update(task, description=f"{description} timeout", completed=True)
             logger.error("Timeout waiting for response")
@@ -192,3 +208,8 @@ async def smp_request(
             progress.update(task, description=f"{description} OS error", completed=True)
             logger.error(f"Connection to device lost: {e.__class__.__name__} - {e}")
             raise typer.Exit(code=1)
+
+    if check is not None and not accepted:
+        get_console().print(r)
+        raise typer.Exit(code=1)
+    return r

@@ -165,7 +165,9 @@ def state_read(ctx: typer.Context) -> None:
     async def f() -> None:
         await connect_with_spinner(smpclient)
 
-        r = await smp_request(smpclient, ImageStatesRead(), "Waiting for image states...")
+        r = await smp_request(
+            smpclient, ImageStatesRead(), "Waiting for image states...", check="response"
+        )
 
         if error(r):
             print(r)
@@ -192,7 +194,9 @@ def slot_info(ctx: typer.Context) -> None:
     async def f() -> None:
         await connect_with_spinner(smpclient)
 
-        r = await smp_request(smpclient, ImageSlotInfoRead(), "Waiting for slot info...")
+        r = await smp_request(
+            smpclient, ImageSlotInfoRead(), "Waiting for slot info...", check="response"
+        )
 
         if error(r):
             print(r)
@@ -246,6 +250,7 @@ def state_write(
             smpclient,
             ImageStatesWrite(hash=hash_bytes, confirm=confirm),
             "Waiting for image state write...",
+            check="status",
         )
 
         if error(r):
@@ -274,7 +279,9 @@ def erase(
     async def f() -> None:
         await connect_with_spinner(smpclient)
 
-        r = await smp_request(smpclient, ImageErase(slot=slot), "Waiting for image erase...")
+        r = await smp_request(
+            smpclient, ImageErase(slot=slot), "Waiting for image erase...", check="status"
+        )
 
         if error(r):
             print(r)

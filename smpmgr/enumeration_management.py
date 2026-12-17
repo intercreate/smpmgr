@@ -24,7 +24,9 @@ def get_supported_groups(ctx: typer.Context) -> None:
 
     async def f() -> None:
         await connect_with_spinner(smpclient)
-        r = await smp_request(smpclient, ListSupportedGroups(), "Waiting for supported groups...")  # type: ignore # noqa
+        r = await smp_request(
+            smpclient, ListSupportedGroups(), "Waiting for supported groups...", check="response"
+        )
         print(r)
 
     asyncio.run(f())
@@ -42,7 +44,12 @@ def get_group_details(
 
     async def f() -> None:
         await connect_with_spinner(smpclient)
-        r = await smp_request(smpclient, GroupDetails(groups=groups), "Waiting for group details...")  # type: ignore # noqa
+        r = await smp_request(
+            smpclient,
+            GroupDetails(groups=tuple(groups)),
+            "Waiting for group details...",
+            check="response",
+        )
         print(r)
 
     asyncio.run(f())
